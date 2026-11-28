@@ -1,0 +1,44 @@
+[
+  {
+    "id": "claude-code",
+    "displayName": "Claude Code",
+    "pinnedVersion": "2.1.x",
+    "installMethod": "curl-binary",
+    "sourceUrlOrPkg": "https://claude.ai/install.sh",
+    "sha256OrIntegrity": "",
+    "binaryName": "claude",
+    "requiresGlibc": true,
+    "nonInteractiveFlags": ["--print", "--dangerously-skip-permissions"],
+    "oauthUrlRegex": "https://claude\\.ai/oauth[^\\s\"']+",
+    "deviceCodeRegex": "",
+    "configAdapterType": "anthropic-env-proxy"
+  },
+  {
+    "id": "codex",
+    "displayName": "OpenAI Codex",
+    "pinnedVersion": "0.1.x",
+    "installMethod": "npm",
+    "sourceUrlOrPkg": "@openai/codex",
+    "sha256OrIntegrity": "",
+    "binaryName": "codex",
+    "requiresGlibc": false,
+    "nonInteractiveFlags": ["exec"],
+    "oauthUrlRegex": "https://auth\\.openai\\.com/[^\\s\"']+",
+    "deviceCodeRegex": "(?:code|Code):\\s*([A-Z0-9-]{6,12})",
+    "configAdapterType": "openai-env-proxy"
+  },
+  {
+    "id": "opencode",
+    "displayName": "OpenCode",
+    "pinnedVersion": "0.1.x",
+    "installMethod": "npm",
+    "sourceUrlOrPkg": "opencode-ai",
+    "sha256OrIntegrity": "",
+    "binaryName": "opencode",
+    "requiresGlibc": false,
+    "nonInteractiveFlags": ["run"],
+    "oauthUrlRegex": "https://[^\\s\"']+oauth[^\\s\"']+",
+    "deviceCodeRegex": "([A-Z0-9]{4}-[A-Z0-9]{4})",
+    "configAdapterType": "opencode-provider-proxy"
+  }
+]

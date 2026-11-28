@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  go-and-overlay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run relocate-debs tests & alignment check
+        run: |
+          chmod +x scripts/build-android-assets.sh
+          ./scripts/build-android-assets.sh --rootfs-assets-only --check-alignment
+      - name: Run web overlay tests
+        run: node overlay/web-mobile/overlay_test.mjs
+
+  android-build:
+    needs: go-and-overlay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+      - name: Build Android native assets
+        run: |
+          chmod +x scripts/build-android-assets.sh
+          ./scripts/build-android-assets.sh --rootfs-assets-only --check-alignment
+      - name: Verify package length, run JVM tests, and assemble debug APK
+        run: ./gradlew verifyPackageLength testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: t3code-android-debug
+          path: app/build/outputs/apk/debug/*.apk

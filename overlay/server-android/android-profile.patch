@@ -1,0 +1,14 @@
+diff --git a/apps/server/src/binMain.ts b/apps/server/src/binMain.ts
+--- a/apps/server/src/binMain.ts
++++ b/apps/server/src/binMain.ts
+@@ -28,6 +28,10 @@ export async function runCliCommand() {
+     await runAcpMcpCliFastPath(command, process.argv.slice(3));
+   } else if (command === "__speech-worker") {
++    if (process.env.T3CODE_ANDROID_DISABLE_SPEECH === "1") {
++      process.stderr.write("Speech worker disabled on Android profile.\n");
++      process.exitCode = 0;
++      return;
++    }
+     const mode = process.argv[3];
+     if (mode !== "discover" && mode !== "model") throw new Error("Unknown speech worker mode.");
+     const { runNativeSpeechWorker } = await import("./speech/native.ts");

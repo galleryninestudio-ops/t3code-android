@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+      - name: Build full Android assets & t3code server
+        run: |
+          chmod +x scripts/build-android-assets.sh
+          ./scripts/build-android-assets.sh --check-alignment
+      - name: Assemble release APK
+        run: ./gradlew verifyPackageLength testDebugUnitTest assembleRelease
+      - name: Generate SHA-256 checksums
+        run: |
+          mkdir -p release-dist
+          cp app/build/outputs/apk/release/*.apk release-dist/
+          (cd release-dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-dist/*

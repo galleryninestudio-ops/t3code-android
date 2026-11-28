@@ -1,0 +1,13 @@
+.gradle/
+local.properties
+build/
+app/build/
+app/src/main/assets/app_server/
+app/src/main/assets/glibc-min-arm64.tar.xz
+app/src/main/assets/overlay/
+app/src/main/jniLibs/
+*.apk
+*.aab
+*.keystore
+*.jks
+.egm/

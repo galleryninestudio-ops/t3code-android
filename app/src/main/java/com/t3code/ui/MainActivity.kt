@@ -17,19 +17,32 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,6 +82,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(T3Colors.Background.toArgb()),
+            navigationBarStyle = SystemBarStyle.dark(T3Colors.Screen.toArgb()),
+        )
         logStore = LogStore(applicationContext)
         secretStore = SecretStore.create(applicationContext)
         provisioner = RootfsProvisioner(applicationContext, logStore)
@@ -86,7 +103,7 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
 
         setContent {
-            MaterialTheme {
+            T3CodeTheme {
                 val scope = rememberCoroutineScope()
                 val installerState by provisioner.state.collectAsState()
                 val serverStatus by supervisor.status.collectAsState()
@@ -97,6 +114,7 @@ class MainActivity : ComponentActivity() {
                 val pendingDeviceCode by ptyMediator.pendingDeviceCode.collectAsState()
 
                 var selectedTab by remember { mutableStateOf("workspace") }
+                var showSetupDiagnostics by remember { mutableStateOf(false) }
                 var doctorResult by remember { mutableStateOf<DoctorResult?>(null) }
                 var providers by remember { mutableStateOf(secretStore.listProviders()) }
                 var installedToolchains by remember { mutableStateOf(cliManager.loadToolchainManifest()) }
@@ -163,40 +181,117 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (!provisioner.isInstalled() && installerState !is InstallerState.Ready) {
-                    OnboardingScreen(
-                        installerState = installerState,
-                        hasDiskSpace = provisioner.hasSufficientDiskSpace(),
-                        onInstall = { src -> scope.launch { provisioner.install(src) } },
-                        onPickZipBackup = { zipRestoreLauncher.launch("application/zip") },
-                        onRequestBatteryExemption = { requestIgnoreBatteryOptimizations() },
-                        onOpenDiagnostics = { selectedTab = "diagnostics" },
-                    )
+                    if (showSetupDiagnostics) {
+                        InstallerDiagnosticsSheet(
+                            streams = streams,
+                            doctorResult = doctorResult,
+                            staleGitLocks = staleLocks,
+                            phantomKillDetected = phantomKill,
+                            pendingPrompt = pendingPrompt,
+                            pendingDeviceCode = pendingDeviceCode,
+                            onRunDoctor = {
+                                val checks = DoctorChecks(applicationContext, logStore)
+                                doctorResult = checks.verifyCoreRuntime()
+                            },
+                            onExportDiagnosticZip = {
+                                val zip = DoctorChecks(applicationContext, logStore).exportDiagnosticZip(
+                                    supervisor.activeSecretsForRedaction(),
+                                    null,
+                                )
+                                val uri = FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    "$packageName.fileprovider",
+                                    zip,
+                                )
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/zip"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(share, "Share Diagnostic Bundle"))
+                            },
+                            onRepairRuntime = {
+                                scope.launch { provisioner.install(BootstrapSource.MinimalTermuxBootstrap()) }
+                            },
+                            onConfirmCleanLocks = { supervisor.confirmDeleteStaleGitLocks() },
+                            onDismissLocks = { supervisor.dismissStaleGitLocks() },
+                            onSubmitPrompt = { input -> ptyMediator.submitStdin(input) },
+                            onCopyDeviceCode = { code, url ->
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("device-code", code))
+                                if (!url.isNullOrBlank()) supervisor.openExternalUrl(url)
+                                ptyMediator.dismissDeviceCode()
+                            },
+                            onDismissDeviceCode = { ptyMediator.dismissDeviceCode() },
+                            onBack = { showSetupDiagnostics = false },
+                        )
+                    } else {
+                        OnboardingScreen(
+                            installerState = installerState,
+                            hasDiskSpace = provisioner.hasSufficientDiskSpace(),
+                            onInstall = { src -> scope.launch { provisioner.install(src) } },
+                            onPickZipBackup = { zipRestoreLauncher.launch("application/zip") },
+                            onRequestBatteryExemption = { requestIgnoreBatteryOptimizations() },
+                            onOpenDiagnostics = { showSetupDiagnostics = true },
+                        )
+                    }
                 } else {
+                    val navItemColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = T3Colors.Foreground,
+                        selectedTextColor = T3Colors.Foreground,
+                        indicatorColor = T3Colors.CardElevated,
+                        unselectedIconColor = T3Colors.ForegroundSubtle,
+                        unselectedTextColor = T3Colors.ForegroundSubtle,
+                    )
                     Scaffold(
+                        containerColor = T3Colors.Background,
+                        contentColor = T3Colors.Foreground,
                         bottomBar = {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = selectedTab == "workspace",
-                                    onClick = { selectedTab = "workspace" },
-                                    icon = { Icon(Icons.Default.Code, contentDescription = null) },
-                                    label = { Text("Workspace") },
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == "agents",
-                                    onClick = { selectedTab = "agents" },
-                                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    label = { Text("Agents") },
-                                )
-                                NavigationBarItem(
-                                    selected = selectedTab == "diagnostics",
-                                    onClick = { selectedTab = "diagnostics" },
-                                    icon = { Icon(Icons.Default.Build, contentDescription = null) },
-                                    label = { Text("Diagnostics") },
-                                )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(T3Colors.Screen)
+                                    .navigationBarsPadding(),
+                            ) {
+                                HorizontalDivider(thickness = 1.dp, color = T3Colors.BorderCard)
+                                NavigationBar(
+                                    containerColor = T3Colors.Screen,
+                                    contentColor = T3Colors.Foreground,
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier.height(56.dp),
+                                ) {
+                                    NavigationBarItem(
+                                        selected = selectedTab == "workspace",
+                                        onClick = { selectedTab = "workspace" },
+                                        icon = { Icon(Icons.Default.Code, contentDescription = null) },
+                                        label = { Text("T3 Code", fontSize = 11.sp) },
+                                        colors = navItemColors,
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == "agents",
+                                        onClick = { selectedTab = "agents" },
+                                        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                        label = { Text("Agents", fontSize = 11.sp) },
+                                        colors = navItemColors,
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == "diagnostics",
+                                        onClick = { selectedTab = "diagnostics" },
+                                        icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                                        label = { Text("System", fontSize = 11.sp) },
+                                        colors = navItemColors,
+                                    )
+                                }
                             }
                         }
                     ) { innerPadding ->
-                        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .padding(innerPadding)
+                                .imePadding(),
+                        ) {
                             when (selectedTab) {
                                 "workspace" -> {
                                     val running = serverStatus as? ServerStatus.Running
@@ -214,6 +309,10 @@ class MainActivity : ComponentActivity() {
                                             pendingExportProjectName = proj
                                             workspaceExportLauncher.launch("$proj.zip")
                                         },
+                                        serverStatus = serverStatus,
+                                        recentLogs = streams["server"].orEmpty(),
+                                        onRetryStart = { supervisor.start() },
+                                        onOpenDiagnostics = { selectedTab = "diagnostics" },
                                     )
                                 }
                                 "agents" -> {

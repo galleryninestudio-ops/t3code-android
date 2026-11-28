@@ -19,8 +19,21 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,9 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.t3code.BuildConfig
 import com.t3code.diagnostics.LogStore
+import com.t3code.supervisor.ServerStatus
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -54,6 +72,10 @@ fun T3WebViewScreen(
     onFileChooser: (ValueCallback<Array<Uri>>) -> Unit,
     onImportFolderRequest: () -> Unit,
     onExportWorkspaceRequest: (String) -> Unit,
+    serverStatus: ServerStatus = ServerStatus.Starting,
+    recentLogs: List<String> = emptyList(),
+    onRetryStart: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var recreateGeneration by remember { mutableIntStateOf(0) }
@@ -77,8 +99,85 @@ fun T3WebViewScreen(
     }
 
     if (serverUrl.isBlank()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Waiting for local t3code server...")
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = T3Colors.Background,
+            contentColor = T3Colors.Foreground,
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    T3LogoMark(size = 56.dp)
+                    if (serverStatus is ServerStatus.Failed) {
+                        Text(
+                            text = "T3 Code Server Failed to Start",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = T3Colors.Foreground,
+                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = T3Colors.DangerSurface,
+                            border = BorderStroke(1.dp, T3Colors.DangerBorder),
+                        ) {
+                            Text(
+                                text = serverStatus.error,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = T3Colors.DangerText,
+                                modifier = Modifier.padding(14.dp),
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onRetryStart,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = T3Colors.ProminentAction,
+                                    contentColor = T3Colors.ProminentActionForeground,
+                                ),
+                            ) {
+                                Text("Retry Start", fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenDiagnostics,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, T3Colors.BorderCard),
+                            ) {
+                                Text("Open Logs", color = T3Colors.Foreground)
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Starting T3 Code Engine",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = T3Colors.Foreground,
+                        )
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = T3Colors.Primary,
+                        )
+                        val latest = recentLogs.lastOrNull()
+                        if (!latest.isNullOrBlank()) {
+                            Text(
+                                text = latest,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = T3Colors.ForegroundMuted,
+                            )
+                        }
+                    }
+                }
+            }
         }
         return
     }
@@ -102,10 +201,12 @@ fun T3WebViewScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                setBackgroundColor(android.graphics.Color.BLACK)
                 clearCacheIfVersionChanged(ctx, this)
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
+                    databaseEnabled = true
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW

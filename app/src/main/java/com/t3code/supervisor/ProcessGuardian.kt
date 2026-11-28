@@ -100,12 +100,26 @@ class ProcessGuardian(
         pidFile.delete()
     }
 
-    fun writeBootstrapTokenFile(oneTimeToken: String): File {
+    fun writeBootstrapTokenFile(
+        oneTimeToken: String,
+        port: Int,
+        t3Home: String,
+        host: String = "127.0.0.1",
+    ): File {
         val tokenFile = File(runDir, "bootstrap_${System.currentTimeMillis()}.json")
         val payload = Json.encodeToString(
-            buildJsonObject { put("oneTimeToken", oneTimeToken) }
+            buildJsonObject {
+                put("mode", "desktop")
+                put("noBrowser", true)
+                put("port", port)
+                put("t3Home", t3Home)
+                put("host", host)
+                put("desktopBootstrapToken", oneTimeToken)
+                put("tailscaleServeEnabled", false)
+                put("tailscaleServePort", 443)
+            }
         )
-        tokenFile.writeText(payload)
+        tokenFile.writeText("$payload\n")
         runCatching { Os.chmod(tokenFile.absolutePath, 0x180) } // 0600
         return tokenFile
     }

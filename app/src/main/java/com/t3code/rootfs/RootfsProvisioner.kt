@@ -180,13 +180,6 @@ class RootfsProvisioner(
                 verifyDirectoryElfAlignment(File(stagedUsr, "lib"), 16384)
             }
 
-            TermuxRelocation.ensurePackageHooks(
-                prefixDir = stagedUsr,
-                nativeLibDir = context.applicationInfo.nativeLibraryDir,
-                packageName = pkg,
-                logsDir = logStore.logsDir,
-            )
-
             val manifest = RootfsManifest(
                 abi = "arm64-v8a",
                 applicationId = pkg,
@@ -212,6 +205,12 @@ class RootfsProvisioner(
                 if (backupUsr.exists()) backupUsr.renameTo(prefixDir)
                 throw IllegalStateException("Atomic prefix swap failed")
             }
+            TermuxRelocation.ensurePackageHooks(
+                prefixDir = prefixDir,
+                nativeLibDir = context.applicationInfo.nativeLibraryDir,
+                packageName = pkg,
+                logsDir = logStore.logsDir,
+            )
             if (stagedHome.exists()) {
                 mergeHomeWithoutClobberingWorkspaces(stagedHome, homeDir)
             }
@@ -440,20 +439,33 @@ class RootfsProvisioner(
     private fun installMinimalBootstrapPackages(pkg: String) {
         val pkgBin = File(prefixDir, "bin/pkg")
         if (!pkgBin.exists()) return
+        _state.value = InstallerState.Running("Installing Node.js, Git & ripgrep", 0.93f)
+        File(context.cacheDir, "apt/archives/partial").mkdirs()
+        File(prefixDir, "var/cache/apt/archives/partial").mkdirs()
         val pb = ProcessBuilder(
             File(prefixDir, "bin/bash").absolutePath,
             "-lc",
-            "DEBIAN_FRONTEND=noninteractive pkg update -y && pkg install -y nodejs-lts git ripgrep openssl util-linux",
+            "DEBIAN_FRONTEND=noninteractive TERMUX_PKG_NO_MIRROR_SELECT=1 pkg update -y && DEBIAN_FRONTEND=noninteractive pkg install -y -o Dpkg::Options::=--force-confnew nodejs-lts git ripgrep openssl ca-certificates util-linux",
         ).redirectErrorStream(true)
         pb.environment().apply {
             put("PREFIX", prefixDir.absolutePath)
             put("HOME", homeDir.absolutePath)
             put("TMPDIR", File(prefixDir, "tmp").apply { mkdirs() }.absolutePath)
             put("PATH", "${File(prefixDir, "bin").absolutePath}:/system/bin")
+            put("LD_LIBRARY_PATH", File(prefixDir, "lib").absolutePath)
             put("LD_PRELOAD", File(prefixDir, "lib/libtermux-exec.so").absolutePath)
+            put("TERM", "xterm-256color")
+            put("TERMUX_PKG_NO_MIRROR_SELECT", "1")
+            val caFile = File(prefixDir, "etc/tls/cert.pem")
+            if (caFile.exists()) {
+                put("SSL_CERT_FILE", caFile.absolutePath)
+                put("CURL_CA_BUNDLE", caFile.absolutePath)
+            }
         }
         val proc = pb.start()
+        proc.outputStream.close()
         proc.inputStream.bufferedReader().forEachLine { line ->
+            logStore.append("apt", "[pkg] $line")
             logStore.append("bootstrap", "[pkg] $line")
         }
         val code = proc.waitFor()

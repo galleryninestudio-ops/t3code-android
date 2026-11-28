@@ -181,6 +181,9 @@ object TermuxRelocation {
                 var filled = 0
                 var prevTail: Byte = 0
                 while (true) {
+                    if (filled < buf.size && pos + filled < len) {
+                        raf.seek(pos + filled)
+                    }
                     while (filled < buf.size && pos + filled < len) {
                         val toRead = minOf(buf.size - filled, (len - (pos + filled)).toInt())
                         val read = raf.read(buf, filled, toRead)

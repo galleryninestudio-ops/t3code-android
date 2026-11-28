@@ -57,4 +57,29 @@ class TermuxRelocationTest {
         assertEquals("#!/data/data/com.t3code/files/usr/bin/sh", script.readText())
         assertArrayEquals("com.t3code".toByteArray(), "com.t3code".toByteArray())
     }
+
+    @Test
+    fun relocatesMultiChunkBinaryWithoutShiftingSubsequentBytes() {
+        val root = tempFolder.newFolder("multichunk")
+        val bin = File(root, "libsample.so")
+        val size = 1024 * 1024 + 123
+        val data = ByteArray(size) { i -> ((i * 31 + 7) and 0xFF).toByte() }
+        val marker1 = "/data/data/com.termux/files/usr/lib".toByteArray()
+        val marker2 = "/data/data/com.termux/files/usr/etc".toByteArray()
+        val off1 = 0x50575
+        val off2 = 0xe7a5c
+        System.arraycopy(marker1, 0, data, off1, marker1.size)
+        System.arraycopy(marker2, 0, data, off2, marker2.size)
+        bin.writeBytes(data)
+
+        val stats = TermuxRelocation.relocateTree(root, "dev.t3code")
+        assertEquals(1, stats.patchedFiles)
+
+        val expected = data.copyOf()
+        val patched1 = "/data/data/dev.t3code/files/usr/lib".toByteArray()
+        val patched2 = "/data/data/dev.t3code/files/usr/etc".toByteArray()
+        System.arraycopy(patched1, 0, expected, off1, patched1.size)
+        System.arraycopy(patched2, 0, expected, off2, patched2.size)
+        assertArrayEquals(expected, bin.readBytes())
+    }
 }

@@ -139,13 +139,19 @@ class DaemonSupervisor(
                 val prefix = File(context.filesDir, "usr")
                 val nodeBin = File(prefix, "bin/node").absolutePath
                 val entryBin = File(guardian.appServerDir, "dist/bin.mjs").absolutePath
-                val tokenFile = guardian.writeBootstrapTokenFile(oneTimeToken)
+                val baseDir = guardian.stateDir.apply { mkdirs() }.absolutePath
+                val tokenFile = guardian.writeBootstrapTokenFile(
+                    oneTimeToken = oneTimeToken,
+                    port = serverPort,
+                    t3Home = baseDir,
+                    host = "127.0.0.1",
+                )
 
                 val args = listOf(
-                    "--mode", "web",
+                    "--mode", "desktop",
                     "--host", "127.0.0.1",
                     "--port", serverPort.toString(),
-                    "--base-dir", guardian.stateDir.apply { mkdirs() }.absolutePath,
+                    "--base-dir", baseDir,
                     "--no-browser",
                 )
                 val cmd = guardian.buildLaunchCommand(nodeBin, entryBin, args, tokenFile)
@@ -161,6 +167,7 @@ class DaemonSupervisor(
                     put("LD_PRELOAD", File(prefix, "lib/libtermux-exec.so").absolutePath)
                     put("T3CODE_ANDROID_DISABLE_SPEECH", "1")
                     put("T3CODE_ANDROID_DISABLE_BROWSER", "1")
+                    put("T3CODE_ANDROID_NO_LAUNCHER_WATCH", "1")
                     put("MAKEFLAGS", "-j2")
                     put("CARGO_BUILD_JOBS", "2")
                     put("npm_config_jobs", "2")
@@ -229,19 +236,23 @@ class DaemonSupervisor(
 
     private fun waitForServerReady(port: Int) {
         val checks = DoctorChecks(context, logStore)
-        repeat(40) {
+        repeat(120) {
             if (checks.verifyServerHealth(port).passed) return
-            Thread.sleep(250)
+            val proc = serverProcess
+            if (proc != null && !proc.isAlive) {
+                throw IllegalStateException("t3code server exited early with code ${proc.exitValue()}")
+            }
+            Thread.sleep(500)
         }
         throw IllegalStateException("t3code server on 127.0.0.1:$port did not respond in time")
     }
 
     private fun bootstrapSessionCookie(port: Int, token: String): String? {
         return runCatching {
-            val body = JSONObject().put("token", token).toString()
+            val body = JSONObject().put("credential", token).toString()
                 .toRequestBody("application/json".toMediaType())
             val req = Request.Builder()
-                .url("http://127.0.0.1:$port/api/auth/bootstrap")
+                .url("http://127.0.0.1:$port/api/auth/browser-session")
                 .post(body)
                 .build()
             httpClient.newCall(req).execute().use { resp ->

@@ -12,8 +12,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - name: Initialize upstream/t3code submodule (non-recursive)
+        run: git submodule update --init --depth=1 upstream/t3code
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

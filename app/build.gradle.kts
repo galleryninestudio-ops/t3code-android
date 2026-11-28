@@ -36,13 +36,9 @@ android {
 
     buildTypes {
         debug {
-            // Exact 10-byte package ID invariant matching com.termux.
-            applicationIdSuffix = ""
-            applicationId = "dev.t3code"
             isMinifyEnabled = false
         }
         release {
-            applicationId = "com.t3code"
             isMinifyEnabled = false
         }
     }
@@ -63,12 +59,23 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.isReturnDefaultValues = true
     }
 
     packaging {
         jniLibs {
             useLegacyPackaging = true
         }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val pkg = if (variant.buildType == "debug") "dev.t3code" else "com.t3code"
+        require(pkg.length == 10) {
+            "Invalid applicationId '$pkg' (${pkg.length} bytes): must be 10 bytes matching 'com.termux'."
+        }
+        variant.applicationId.set(pkg)
     }
 }
 

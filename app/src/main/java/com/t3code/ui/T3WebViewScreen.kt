@@ -106,7 +106,6 @@ fun T3WebViewScreen(
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
-                    databaseEnabled = true
                     useWideViewPort = true
                     loadWithOverviewMode = true
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -195,7 +194,7 @@ class T3AndroidBridge(
     private var committedOrigin: String = ""
 
     fun updateCommittedOrigin(url: String?) {
-        val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val parsed = url?.let { runCatching { java.net.URI(it) }.getOrNull() }
         committedOrigin = if (parsed != null && parsed.scheme != null && parsed.host != null) {
             val portPart = if (parsed.port != -1) ":${parsed.port}" else ""
             "${parsed.scheme}://${parsed.host}$portPart"
@@ -233,7 +232,7 @@ class T3AndroidBridge(
 }
 
 internal fun isAllowedLocalOrigin(url: String, serverPort: Int): Boolean {
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+    val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
     return uri.scheme == "http" && uri.host == "127.0.0.1" && uri.port == serverPort
 }
 

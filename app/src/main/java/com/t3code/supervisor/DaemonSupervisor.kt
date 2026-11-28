@@ -396,7 +396,7 @@ class DaemonSupervisor(
         }
 
         internal fun isAllowedExternalUrl(url: String): Boolean {
-            val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+            val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return false
             val scheme = uri.scheme?.lowercase()
             return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
         }

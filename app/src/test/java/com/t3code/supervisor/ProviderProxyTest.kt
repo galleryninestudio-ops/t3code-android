@@ -1,6 +1,6 @@
 package com.t3code.supervisor
 
-import android.content.Context
+import com.t3code.cli.InMemorySharedPreferences
 import com.t3code.cli.ProviderProfile
 import com.t3code.cli.ProviderProtocol
 import com.t3code.cli.SecretStore
@@ -9,19 +9,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
 class ProviderProxyTest {
 
     @Test
     fun validatesInboundProxyTokenAndResolvesActiveRoute() {
-        val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("proxy_test", Context.MODE_PRIVATE)
-        val store = SecretStore(prefs)
+        val store = SecretStore(InMemorySharedPreferences())
         store.upsertProvider(
             ProviderProfile(
                 id = "p1",

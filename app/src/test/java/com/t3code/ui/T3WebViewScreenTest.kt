@@ -1,15 +1,10 @@
 package com.t3code.ui
 
+import android.content.ContextWrapper
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
 class T3WebViewScreenTest {
 
     @Test
@@ -18,8 +13,9 @@ class T3WebViewScreenTest {
         assertFalse(isAllowedLocalOrigin("http://127.0.0.1:9999/threads", 4321))
         assertFalse(isAllowedLocalOrigin("https://evil.example/", 4321))
 
+        val ctx = ContextWrapper(null)
         val bridge = T3AndroidBridge(
-            context = RuntimeEnvironment.getApplication(),
+            context = ctx,
             expectedOrigin = "http://127.0.0.1:4321",
             onImportFolder = {},
             onExportWorkspace = {},

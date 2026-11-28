@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
                                                 port,
                                             )
                                             val uri = FileProvider.getUriForFile(
-                                                this,
+                                                this@MainActivity,
                                                 "$packageName.fileprovider",
                                                 zip,
                                             )

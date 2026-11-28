@@ -91,7 +91,7 @@ class DoctorChecks(
             val metadata = buildString {
                 appendLine("model=${Build.MODEL}")
                 appendLine("sdk=${Build.VERSION.SDK_INT}")
-                appendLine("abi=${Build.SUPPORTED_ABIS.joinToString()}")
+                appendLine("abi=${(Build.SUPPORTED_ABIS ?: emptyArray()).joinToString()}")
                 appendLine("package=${context.packageName}")
                 appendLine("versionCode=${BuildConfig.VERSION_CODE}")
                 appendLine("versionName=${BuildConfig.VERSION_NAME}")
@@ -105,27 +105,27 @@ class DoctorChecks(
             }
             zos.putNextEntry(ZipEntry("doctor_summary.txt"))
             zos.write(LogRedactor.redact(metadata, exactSecrets).toByteArray(Charsets.UTF_8))
-            zos.closeArchiveEntry()
+            zos.closeEntry()
 
             val rootfsManifest = File(context.filesDir, "usr/etc/rootfs_manifest.json")
             if (rootfsManifest.isFile) {
                 zos.putNextEntry(ZipEntry("rootfs_manifest.json"))
                 zos.write(rootfsManifest.readBytes())
-                zos.closeArchiveEntry()
+                zos.closeEntry()
             }
 
             val toolchainManifest = File(context.filesDir, "home/toolchains/toolchain_manifest.json")
             if (toolchainManifest.isFile) {
                 zos.putNextEntry(ZipEntry("toolchain_manifest.json"))
                 zos.write(toolchainManifest.readBytes())
-                zos.closeArchiveEntry()
+                zos.closeEntry()
             }
 
             for (logFile in logStore.allStreamFiles()) {
                 zos.putNextEntry(ZipEntry("logs/${logFile.name}"))
                 val scrubbed = LogRedactor.redact(logFile.readText(), exactSecrets)
                 zos.write(scrubbed.toByteArray(Charsets.UTF_8))
-                zos.closeArchiveEntry()
+                zos.closeEntry()
             }
         }
         return outFile

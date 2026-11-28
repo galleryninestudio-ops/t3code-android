@@ -1,11 +1,13 @@
 package com.t3code.rootfs
 
 import android.content.Context
+import android.os.Build
 import android.system.Os
-import android.system.OsConstants
 import android.util.Log
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.Paths
 
 /**
  * Byte-for-byte path and ELF string relocator for Termux environments.
@@ -70,19 +72,15 @@ object TermuxRelocation {
                 dir.listFiles() ?: continue
             }
             for (f in children) {
-                val mode = try {
-                    Os.lstat(f.absolutePath).st_mode
-                } catch (_: Exception) {
-                    continue
-                }
+                val isSym = isSymlinkCompat(f)
                 when {
-                    OsConstants.S_ISLNK(mode) -> {
+                    isSym -> {
                         if (relink(f, newPackage, pathsOnly, antigem != null)) stats.links++
                     }
-                    OsConstants.S_ISDIR(mode) -> dirs.add(f)
-                    OsConstants.S_ISREG(mode) -> {
+                    f.isDirectory -> dirs.add(f)
+                    f.isFile -> {
                         stats.files++
-                        if (patchFile(f, mode, old, new, pathsOnly, antigem)) stats.patchedFiles++
+                        if (patchFile(f, old, new, pathsOnly, antigem)) stats.patchedFiles++
                         if (stats.files % 500 == 0) onProgress?.invoke(stats.files)
                     }
                 }
@@ -109,12 +107,42 @@ object TermuxRelocation {
         return out
     }
 
-    private fun relink(link: File, newPackage: String, pathsOnly: Boolean, releasePaths: Boolean): Boolean {
-        val target = try {
-            Os.readlink(link.absolutePath)
-        } catch (_: Exception) {
-            return false
+    private fun isSymlinkCompat(file: File): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || isJvmTest()) {
+            runCatching { Files.isSymbolicLink(file.toPath()) }.getOrDefault(false)
+        } else {
+            runCatching {
+                val mode = Os.lstat(file.absolutePath).st_mode
+                (mode and 0xF000) == 0xA000
+            }.getOrDefault(false)
         }
+
+    private fun isJvmTest(): Boolean =
+        runCatching { System.getProperty("java.vm.name")?.contains("Dalvik", ignoreCase = true) != true }
+            .getOrDefault(false)
+
+    private fun readSymlinkCompat(link: File): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || isJvmTest()) {
+            runCatching { Files.readSymbolicLink(link.toPath()).toString() }.getOrNull()
+        } else {
+            runCatching { Os.readlink(link.absolutePath) }.getOrNull()
+        }
+
+    private fun createSymlinkCompat(target: String, link: File): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O || isJvmTest()) {
+            runCatching {
+                Files.createSymbolicLink(link.toPath(), Paths.get(target))
+                true
+            }.getOrDefault(false)
+        } else {
+            runCatching {
+                Os.symlink(target, link.absolutePath)
+                true
+            }.getOrDefault(false)
+        }
+
+    private fun relink(link: File, newPackage: String, pathsOnly: Boolean, releasePaths: Boolean): Boolean {
+        val target = readSymlinkCompat(link) ?: return false
         if (!target.contains(TERMUX_PACKAGE) && !(releasePaths && target.contains(ANTIGEM_PACKAGE))) {
             return false
         }
@@ -123,19 +151,12 @@ object TermuxRelocation {
             Charsets.UTF_8
         )
         if (rewritten == target) return false
-        return try {
-            link.delete()
-            Os.symlink(rewritten, link.absolutePath)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Relinking ${link.absolutePath} failed: ${e.message}")
-            false
-        }
+        link.delete()
+        return createSymlinkCompat(rewritten, link)
     }
 
     private fun patchFile(
         file: File,
-        mode: Int,
         old: ByteArray,
         new: ByteArray,
         pathsOnly: Boolean,
@@ -146,13 +167,9 @@ object TermuxRelocation {
         val len = file.length()
         if (len < old.size) return false
 
-        val wasReadOnly = (mode and 0x80) == 0
-        if (wasReadOnly) {
-            try {
-                Os.chmod(file.absolutePath, (mode and 0xFFF) or 0x80)
-            } catch (_: Exception) {
-                return false
-            }
+        val wasReadOnly = !file.canWrite()
+        if (wasReadOnly && !file.setWritable(true, true)) {
+            return false
         }
 
         var changed = false
@@ -197,13 +214,10 @@ object TermuxRelocation {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Patching ${file.absolutePath} failed: ${e.message}")
+            runCatching { Log.w(TAG, "Patching ${file.absolutePath} failed: ${e.message}") }
         } finally {
             if (wasReadOnly) {
-                try {
-                    Os.chmod(file.absolutePath, mode and 0xFFF)
-                } catch (_: Exception) {
-                }
+                file.setWritable(false, true)
             }
         }
         return changed

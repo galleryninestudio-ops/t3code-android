@@ -1,21 +1,25 @@
 package com.t3code.cli
 
+import android.content.ContextWrapper
 import com.t3code.diagnostics.LogStore
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import org.junit.rules.TemporaryFolder
 import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
 class CliCatalogManagerTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun generatesClaudeWrapperWithLibraryPathAndBionicShims() {
-        val ctx = RuntimeEnvironment.getApplication()
+        val root = tempFolder.root
+        val ctx = object : ContextWrapper(null) {
+            override fun getFilesDir(): File = root
+            override fun getPackageName(): String = "com.t3code"
+        }
         val mgr = CliCatalogManager(ctx, LogStore(ctx))
         mgr.ensureBionicShims()
         val installBase = File(mgr.toolchainsRoot, "claude-code/2.1.x").apply { mkdirs() }

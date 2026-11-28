@@ -1,20 +1,25 @@
 package com.t3code.diagnostics
 
+import android.content.ContextWrapper
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import org.junit.rules.TemporaryFolder
+import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
 class DoctorChecksTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun coreRuntimeReportsFailureWhenPrefixEmptyAndExportsRedactedZip() {
-        val ctx = RuntimeEnvironment.getApplication()
+        val root = tempFolder.root
+        val ctx = object : ContextWrapper(null) {
+            override fun getFilesDir(): File = root
+            override fun getPackageName(): String = "com.t3code"
+        }
         val store = LogStore(ctx)
         store.append("server", "token=secret_value_abc")
         val checks = DoctorChecks(ctx, store)

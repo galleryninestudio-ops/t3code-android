@@ -13,6 +13,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          cache-dependency-path: tools/relocate-debs/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -29,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,6 +39,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          cache-dependency-path: tools/relocate-debs/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
